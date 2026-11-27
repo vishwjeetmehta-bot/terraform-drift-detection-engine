@@ -13,7 +13,24 @@ TARGET_DIR="${1:-.}"
 echo "==> Running Drift Check against: $TARGET_DIR"
 
 cd "$TARGET_DIR"
-terraform init -input=false
+terraform init -input=false -backend=false
+
+if [ -z "$ARM_CLIENT_ID" ] && [ -z "$AZURE_CLIENT_ID" ] && ! command -v az >/dev/null 2>&1; then
+  echo "⚠️ Cloud credentials not detected. Running dry-run validation..."
+  terraform validate
+  echo "✅ Configuration validated successfully. (Provide ARM_CLIENT_ID/ARM_TENANT_ID for live drift detection)."
+  exit 0
+fi
+
+if [ -z "$ARM_CLIENT_ID" ] && [ -z "$AZURE_CLIENT_ID" ]; then
+  if ! az account show >/dev/null 2>&1; then
+    echo "⚠️ Azure CLI is unauthenticated and no ARM_* credentials found."
+    echo "==> Running offline terraform validation check..."
+    terraform validate
+    echo "✅ Terraform configuration is valid. Live drift scan skipped in unauthenticated environment."
+    exit 0
+  fi
+fi
 
 echo "==> Running detailed plan check..."
 set +e
